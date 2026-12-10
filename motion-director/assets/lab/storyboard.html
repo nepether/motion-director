@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storyboard</title>
+<!-- Storyboard: npm run serve, then open /lab/storyboard.html?piece=<name>[&board=<board>].
+     Panels come from pieces/<name>/storyboards/<board>.json (npm run storyboard). Notes pin to a panel's frame and
+     a spot, and save with the video notes in pieces/<name>/reviews/frame-notes.json as { video: "storyboards/<board>", ... }. -->
+<link rel="stylesheet" href="/lab/ui.css">
+<style>
+  .board { grid-column: 1; grid-row: 2; overflow: auto; min-width: 0; padding: 20px 20px 40px; }
+  .board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .board-head h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  .board-head p { margin: 2px 0 0; color: var(--dim); font: 12px var(--mono); }
+  .board .banner { margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+  .card { position: relative; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--line); overflow: hidden; scroll-margin: 20px;
+    transition: box-shadow 150ms var(--ease-out); }
+  .card:hover { box-shadow: 0 0 0 1px var(--line-2); }
+  .card.sel { box-shadow: 0 0 0 2px var(--text); }
+  .card.flash { animation: flash 900ms var(--ease-out); }
+  @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } }
+  .shot { position: relative; isolation: isolate; aspect-ratio: var(--ar, 1); background: #000; cursor: crosshair; }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+  .cap { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; padding: 10px 12px 11px; cursor: pointer; }
+  .cap .f { font: 600 12px var(--mono); font-variant-numeric: tabular-nums; }
+  .cap .t { color: var(--muted); overflow-wrap: anywhere; }
+  .cap.hit .f, .cap.hit .t { color: var(--accent); }
+  .cap .side-info { display: flex; align-items: center; gap: 6px; }
+  .count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font: 600 11px var(--mono); }
+  .cap a { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--dim); transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out); }
+  .cap a::before { content: ""; position: absolute; inset: -8px; }
+  .cap a:hover { color: var(--text); background: var(--hover); }
+  .cap a svg { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top" id="top">
+    <div class="crumbs"></div>
+    <nav class="tabs" aria-label="View"></nav>
+    <select class="select" id="boardSel" aria-label="Storyboard round"></select>
+    <span class="meta" id="meta"></span>
+    <span class="spacer"></span>
+  </header>
+
+  <main class="board" id="main">
+    <div class="banner" id="newBoard" hidden><span class="led"></span><span id="newBoardText"></span><button class="btn" id="openNew">Open it</button></div>
+    <div class="board-head"><div><h1 id="boardTitle"></h1><p id="boardPath"></p></div></div>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <aside class="side">
+    <section class="compose">
+      <div class="compose-head"><h2>Note</h2><span class="at" id="composeAt">Pick a panel</span></div>
+      <textarea id="text" placeholder="Click the spot on a panel that's off, then say what you see." disabled></textarea>
+      <div class="compose-foot">
+        <span class="pin-state" id="pinState"></span>
+        <button class="btn" id="add" disabled>Add note <kbd>⌘↵</kbd></button>
+      </div>
+    </section>
+    <div class="notes" id="notes"></div>
+    <section class="outbox" id="outbox"></section>
+  </aside>
+</div>
+
+<script type="module">
+import { $, q, piece, api, esc, pad, icon, shell, notesHTML, bindNotes, toast, mountOutbox } from '/lab/ui.js';
+shell('storyboard');
+
+let boards = [], board = null, notes = [], sel = null, draftPin = null, activeId = null;
+const key = () => `storyboards/${board.id}`;
+const mine = () => notes.filter((n) => n.video === key());
+
+// ---- board ----
+function showBoard(id) {
+  board = boards.find((b) => b.id === id) ?? boards[0];
+  $('boardSel').value = board.id;
+  q.set('board', board.id); history.replaceState(null, '', `?${q}`);
+  $('newBoard').hidden = true;
+  const [w, h] = (board.size ?? '540x540').split('x').map(Number);
+  document.documentElement.style.setProperty('--ar', `${w} / ${h}`);
+  $('meta').textContent = `${board.panels.length} panels · ${board.fps ?? 60} fps · ${board.frames ?? '?'} frames`;
+  $('boardTitle').textContent = board.title ?? board.id;
+  $('boardPath').textContent = `pieces/${piece}/storyboards/${board.id}.json`;
+  const live = (f) => `/pieces/${encodeURIComponent(piece)}/?t=${(f / (board.fps ?? 60)).toFixed(4)}`;
+  $('grid').innerHTML = board.panels.map((p, i) => `
+    <article class="card" data-i="${i}" id="panel-${i}">
+      <div class="shot"><img src="/pieces/${encodeURIComponent(piece)}/${esc(p.image ?? '')}?v=${esc(board.rendered ?? '')}" alt="Frame ${p.frame}: ${esc(p.caption ?? '')}" width="${w}" height="${h}" loading="lazy"></div>
+      <div class="cap ${/^hit\b/i.test(p.caption ?? '') ? 'hit' : ''}">
+        <span class="f">f${pad(p.frame)}</span><span class="t">${esc(p.caption ?? '')}</span>
+        <span class="side-info"><span class="count" data-count="${p.frame}" hidden></span><a href="${live(p.frame)}" target="_blank" title="Open this frame live, full size" aria-label="Open frame ${p.frame} live">${icon.open}</a></span>
+      </div>
+    </article>`).join('');
+  select(null);
+  renderNotes();
+}
+
+// ---- selecting a panel and a spot ----
+function select(i, pin = null, focus = true) {
+  sel = i; draftPin = pin;
+  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('sel', Number(c.dataset.i) === i));
+  const on = i != null;
+  $('text').disabled = !on;
+  $('composeAt').textContent = on ? `f${pad(board.panels[i].frame)} · ${board.panels[i].caption ?? ''}` : 'Pick a panel';
+  $('pinState').classList.toggle('on', !!pin);
+  $('pinState').innerHTML = !on ? '<span class="dot"></span><span>Click a panel to start</span>'
+    : pin ? `<span class="dot"></span><span>Spot at ${Math.round(pin.x * 100)}%, ${Math.round(pin.y * 100)}%</span><button id="clearPin">Clear</button>`
+    : '<span class="dot"></span><span>Whole panel · click to pin a spot</span>';
+  $('clearPin')?.addEventListener('click', () => select(sel, null));
+  $('add').disabled = !on || !$('text').value.trim();
+  drawPins();
+  if (on && focus) $('text').focus();
+}
+$('grid').addEventListener('click', (e) => {
+  if (e.target.closest('a')) return;
+  const card = e.target.closest('.card'); if (!card) return;
+  const i = Number(card.dataset.i), shot = e.target.closest('.shot');
+  if (shot) {
+    const r = shot.getBoundingClientRect();
+    select(i, { x: +((e.clientX - r.left) / r.width).toFixed(4), y: +((e.clientY - r.top) / r.height).toFixed(4) });
+  } else select(i);
+});
+
+function drawPins() {
+  document.querySelectorAll('.pin').forEach((p) => p.remove());
+  const add = (i, x, y, label, cls) => {
+    const shot = document.querySelector(`#panel-${i} .shot`); if (!shot) return;
+    const p = document.createElement('div'); p.className = 'pin ' + cls;
+    p.style.left = x * 100 + '%'; p.style.top = y * 100 + '%';
+    p.innerHTML = `<i></i><b>${label}</b>`; shot.appendChild(p);
+  };
+  const open = mine().filter((n) => n.status !== 'done');
+  open.forEach((n) => {
+    const i = board.panels.findIndex((p) => p.frame === n.frame);
+    if (i >= 0 && n.x != null) add(i, n.x, n.y, `#${open.indexOf(n) + 1}`, n.id === activeId ? 'active' : '');
+  });
+  document.querySelectorAll('.count[data-count]').forEach((el) => {
+    const c = open.filter((n) => n.frame === Number(el.dataset.count)).length;
+    el.textContent = c; el.hidden = !c; el.title = `${c} open note${c > 1 ? 's' : ''}`;
+  });
+  if (sel != null && draftPin) add(sel, draftPin.x, draftPin.y, `f${pad(board.panels[sel].frame)}`, 'draft');
+}
+
+// ---- notes ----
+function renderNotes() {
+  if (!board) return;
+  const open = mine().filter((n) => n.status !== 'done');
+  const others = notes.filter((n) => n.video !== key() && n.status !== 'done').length;
+  $('notes').innerHTML = notesHTML(mine(), {
+    label: (n) => n.status === 'done' ? '✓' : `#${open.indexOf(n) + 1}`, sub: (n) => `f${pad(n.frame)}`, activeId,
+    empty: '<div class="empty"><strong>No notes on this board yet</strong>Click the spot on a panel that\'s off and say what you see. Notes become the next round\'s fixes.</div>',
+  }) + (others ? `<span class="elsewhere">${others} open note${others > 1 ? 's' : ''} on other boards or <a href="/lab/review.html?piece=${encodeURIComponent(piece)}">renders</a>.</span>` : '');
+  drawPins();
+}
+const setNotes = (n) => { notes = n; renderNotes(); };
+bindNotes($('notes'), {
+  getNotes: () => notes, setNotes, rerender: renderNotes,
+  onSelect: (n) => {
+    activeId = n.id;
+    const card = $(`panel-${board.panels.findIndex((p) => p.frame === n.frame)}`);
+    if (card) { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+    renderNotes();
+  },
+});
+$('text').addEventListener('input', () => { $('add').disabled = sel == null || !$('text').value.trim(); });
+async function addNote() {
+  const text = $('text').value.trim(); if (!text || sel == null) return;
+  try {
+    setNotes(await api('notes', { method: 'POST', body: { video: key(), frame: board.panels[sel].frame, fps: board.fps ?? 60, text, ...draftPin } }));
+    $('text').value = ''; select(sel, null, false); $('text').blur();
+  } catch (err) { toast(`Not saved: ${err.message}`); }
+}
+$('add').onclick = addNote;
+
+addEventListener('keydown', (e) => {
+  if (e.target === $('text')) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addNote(); }
+    if (e.key === 'Escape') $('text').blur();
+    return;
+  }
+  if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') select(null);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    const n = board.panels.length, d = e.key === 'ArrowRight' ? 1 : -1;
+    select(sel == null ? (d > 0 ? 0 : n - 1) : (sel + d + n) % n, null, false);
+    $(`panel-${sel}`).scrollIntoView({ block: 'nearest' });
+  }
+});
+
+$('openNew').onclick = () => showBoard(boards[0].id);
+
+// ---- boot ----
+function fillSelect() {
+  $('boardSel').innerHTML = boards.map((b) => `<option value="${esc(b.id)}">${esc(b.id)}${b.title ? ' · ' + esc(b.title) : ''}</option>`).join('');
+  if (board) $('boardSel').value = board.id;
+}
+[boards, notes] = await Promise.all([api('boards'), api('notes')]);
+if (!boards.length) {
+  $('main').innerHTML = `<div class="empty" style="margin:0;max-width:520px"><strong>No storyboards yet</strong>List panels as <code class="mono">{ "frame": N, "caption": "…" }</code> in <code class="mono">pieces/${esc(piece)}/storyboards/r1.json</code>, then run <code class="mono">npm run storyboard -- pieces/${esc(piece)} r1</code>.</div>`;
+  $('pinState').innerHTML = '<span class="dot"></span><span>Notes open once a board is rendered</span>';
+} else {
+  fillSelect();
+  $('boardSel').onchange = () => showBoard($('boardSel').value);
+  showBoard(q.get('board') ?? boards[0].id);
+}
+// ---- live: notes the agent answered, new rounds ----
+mountOutbox($('outbox'), {
+  view: () => board ? 'storyboard ' + board.id : 'storyboards',
+  onStatus: (s, prev) => {
+    if (prev && s.notesVersion !== prev.notesVersion) api('notes').then(setNotes);
+    const newest = s.boards[0];
+    const known = boards.find((b) => b.id === newest?.id);
+    if (newest && !board) { location.reload(); return; }
+    if (newest && (!known || known.rendered !== newest.rendered)) {
+      api('boards').then((b) => {
+        boards = b; fillSelect();
+        if (newest.id === board?.id) showBoard(board.id);
+        else { $('newBoardText').textContent = `New round: ${newest.id}${b[0].title ? ' · ' + b[0].title : ''}`; $('newBoard').hidden = false; }
+      });
+    }
+  },
+});
+</script>
+</body>
+</html>

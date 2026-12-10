@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion lab</title>
+<!-- Lab index: npm run serve, then open http://127.0.0.1:5173/ . Lists every piece under pieces/. -->
+<link rel="stylesheet" href="/lab/ui.css">
+<style>
+  body { overflow: auto; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+  .lede { margin: 4px 0 28px; color: var(--muted); }
+  .pieces { display: grid; gap: 10px; }
+  .piece { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 14px 14px 14px 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+  .piece h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .piece .gate { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .piece .facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .piece .links { display: flex; gap: 6px; grid-row: 1 / span 2; grid-column: 2; }
+  .piece .links a { text-decoration: none; }
+  .led { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  @media (max-width: 600px) { .piece { grid-template-columns: 1fr; } .piece .links { grid-row: auto; grid-column: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Motion lab</h1>
+  <p class="lede">Pieces in this project. Pin notes on frames, then send them to the AI.</p>
+  <div class="pieces" id="pieces"></div>
+</div>
+<script type="module">
+import { esc } from '/lab/ui.js';
+const list = await fetch('/api/pieces').then((r) => r.json());
+const el = document.getElementById('pieces');
+el.innerHTML = list.length ? list.map((p) => {
+  const id = encodeURIComponent(p.piece);
+  const facts = [
+    p.listening && '<span class="tag read"><span class="led"></span>AI listening</span>',
+    p.unsent && `<span class="tag sent">${p.unsent} unsent</span>`,
+    p.open && `<span class="tag">${p.open} open note${p.open > 1 ? 's' : ''}</span>`,
+    `<span class="tag">${p.boards.length} board${p.boards.length === 1 ? '' : 's'}</span>`,
+    `<span class="tag">${p.videos.length} render${p.videos.length === 1 ? '' : 's'}</span>`,
+  ].filter(Boolean).join('');
+  return `<section class="piece">
+    <div><h2>${esc(p.piece)}</h2>${p.gate ? `<div class="gate">Gate ${esc(p.gate)}</div>` : ''}<div class="facts">${facts}</div></div>
+    <div class="links">
+      <a class="btn" href="/lab/storyboard.html?piece=${id}">Storyboard</a>
+      <a class="btn" href="/lab/review.html?piece=${id}">Review</a>
+    </div>
+  </section>`;
+}).join('') : '<div class="empty" style="margin:0"><strong>No pieces yet</strong>Ask your agent for a motion piece; it creates <code class="mono">pieces/&lt;name&gt;/</code> and it shows up here.</div>';
+</script>
+</body>
+</html>

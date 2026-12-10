@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Piece spec: render, audio and export read these. -->
+<meta name="lab:size" content="1080x1080">
+<meta name="lab:formats" content="1080x1080,1080x1920">
+<meta name="lab:fps" content="60">
+<meta name="lab:duration" content="6">
+<meta name="lab:loop" content="yes">
+<title>piece</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #F4F2EE; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<!-- Pinned libraries only, e.g.
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script> -->
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import { ease, seg, spring, seeded } from '/lab/motion.js';
+
+window.__ready = false; // render waits until this is true (fonts, textures, bakes)
+
+// One source of truth: the lab:* meta tags above, which render, audio and export read too.
+const meta = (k) => document.querySelector(`meta[name="lab:${k}"]`).content;
+const DURATION = Number(meta('duration')), FPS = Number(meta('fps'));
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const rand = seeded(1);
+
+// Draw exactly time t (seconds). Pure function of t: no clocks, timers or unseeded random.
+window.renderAt = (t) => {
+  const W = canvas.width = innerWidth, H = canvas.height = innerHeight;
+  const vertical = H / W > 1.2; // each format is its own composition: lay out per aspect, never crop
+  ctx.fillStyle = '#F4F2EE'; ctx.fillRect(0, 0, W, H);
+  // ...
+};
+
+// Soundtrack, rendered offline: npm run audio. Each hit peaks 1 frame after its picture.
+window.renderAudio = async (rate) => {
+  const ac = new OfflineAudioContext(2, Math.round(DURATION * rate), rate);
+  const at = (frame) => (frame + 1) / FPS;
+  // ...
+  return ac.startRendering();
+};
+
+window.__ready = true;
+
+// Live preview: ?t=2.5 freezes that frame; otherwise play in real time.
+const q = new URLSearchParams(location.search);
+if (q.has('t')) window.renderAt(parseFloat(q.get('t')) || 0);
+else { const t0 = performance.now(); const tick = (now) => { window.renderAt(((now - t0) / 1000) % DURATION); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+</script>
+</body>
+</html>
