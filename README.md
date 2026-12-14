@@ -5,7 +5,7 @@ An [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
 Coding agents can write animation code, but left alone they reach for defaults: purple gradients, fade-and-slide-up on everything, a camera that lurches, a "final" video nobody has actually looked at. This skill teaches the agent to work like a motion director:
 
 - **Directed, not defaulted.** Every look and motion choice is written down as a number, hex value, easing token or named state in a brief before any code exists. Choices the agent made on its own are marked `(chosen)` so you can see and overrule them.
-- **Gates you approve.** Assets → brief → stills → rough cut → finish. The agent stops at each gate and shows you an artifact; the work in between is its own.
+- **Gates you approve, the way studios run them.** Assets → brief (concept, feel, music direction) → stills (two directions when the look is open) → animatic (timing locked over a scratch bed) → rough cut → finish. The agent stops at each gate and shows you an artifact; each gate locks its layer, so a late note that would undo one is named as reopening it before anything changes.
 - **The viewer decides.** The agent judges rendered frames, not its code. Each review round names the three worst defects by frame number, fixes only those, and renders again.
 - **Your notes are pinned to frames, then sent in one click.** A storyboard page and a frame-accurate review player let you click the spot that's off and write "this is too slow here". Press **Send to AI** and the waiting agent picks the round up immediately; press **Looks good** to pass the gate. The agent answers every note on the page (fixed, partial or not fixed, with evidence) and only marks one done after comparing the old and new frame. New renders and boards appear on the page as they land.
 - **Sound is measured, not guessed.** Synthesized cues land one frame after their picture, checked to the millisecond, at streaming loudness.
@@ -47,7 +47,7 @@ cp -r /tmp/motion-skill/motion-director ~/.claude/skills/
 cp -r /tmp/motion-skill/motion-director <your-project>/.claude/skills/
 ```
 
-Then, in Claude Code, ask for a piece: *"Make a 6-second looping announcement for our new export button, square, for social."* The agent sets up the lab on first use (`scripts/init-lab.mjs` copies the toolchain into `lab/`, adds npm scripts, and installs Playwright's Chromium), then starts at the first gate. You can also invoke it directly with `/motion-director`.
+Then, in Claude Code, ask for a piece: *"Make a 6-second looping announcement for our new export button, for the social feed."* The agent sets up the lab on first use (`scripts/init-lab.mjs` copies the toolchain into `lab/`, adds npm scripts, and installs Playwright's Chromium), then starts at the first gate. You can also invoke it directly with `/motion-director`.
 
 To review its work, the agent runs `npm run serve` and gives you links to the storyboard page and the review player; `http://127.0.0.1:5173/lab/` lists every piece. The sidebar shows whether the agent is listening. If it isn't (say, you came back the next day), send anyway and tell the agent; `Copy command` gives you what it should run.
 

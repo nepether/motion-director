@@ -18,5 +18,5 @@ Platforms change these; check the current help page when a file is near a limit.
 |---|---|
 | X video | H.264 High, yuv420p, AAC, up to 60 fps; 1920x1080 for 16:9; 140 s without Premium |
 | X GIF | 15 MB, at most 350 frames, up to 1280x1080 |
-| Web hero | MP4 plus a WebM/AV1 fallback if size matters; muted, `playsinline`; poster PNG; keep under ~5 MB |
+| Web hero | MP4 plus a WebM/AV1 fallback if size matters; muted, `playsinline`; poster PNG; keep under ~5 MB. Under `prefers-reduced-motion` show the poster instead; a loop longer than 5 s gets a pause control |
 | Slides / talks | MP4 at the deck's resolution; 30 fps plays smoother on most projectors than 60 |

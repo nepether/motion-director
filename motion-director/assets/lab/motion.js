@@ -7,7 +7,7 @@ export const BEZIER = {
   pop: [0.34, 1.56, 0.64, 1],  // ease-out-back: playful overshoot
 };
 export const EASE = Object.fromEntries(Object.entries(BEZIER).map(([k, v]) => [k, `cubic-bezier(${v.join(', ')})`]));
-export const MS = { feedback: 150, move: 400, hero: 750, exit: 240 };
+export const MS = { feedback: 150, move: 400, hero: 750, exit: 320 }; // exit at 80% of a move; 50-60% only for snappy
 export const STAGGER = { letter: 30, word: 90, item: 60 };
 
 // Cubic-bezier as a pure function: bezier(BEZIER.enter)(u) for u in 0..1.
@@ -41,6 +41,10 @@ export function spring(t, zeta = 0.7, f = 2) {
   const wd = w * Math.sqrt(1 - zeta * zeta);
   return 1 - Math.exp(-zeta * w * t) * (Math.cos(wd * t) + (zeta * w / wd) * Math.sin(wd * t));
 }
+
+// The same spring written as duration (s) and bounce (0 none .. 1), the way to choose one by feel:
+// bounce 0.15 a hint, 0.3 clearly bouncy (product UI caps here), 0.6 a toy.
+export const bounceSpring = (t, duration = 0.5, bounce = 0) => spring(t, 1 - Math.min(Math.max(bounce, 0), 0.99), 1 / duration);
 
 // Beat grid: the frame of beat n, computed from time and rounded per beat (never accumulated).
 export const beatFrame = (n, bpm, fps, offsetFrames = 0) => offsetFrames + Math.round((n * 60 / bpm) * fps);
