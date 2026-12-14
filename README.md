@@ -40,7 +40,7 @@ Copy the `motion-director` folder into your skills directory:
 
 ```bash
 # for you, in every project
-git clone <this repo> /tmp/motion-skill
+git clone https://github.com/nepether/motion-director /tmp/motion-skill
 cp -r /tmp/motion-skill/motion-director ~/.claude/skills/
 
 # or for one project, shared with everyone who clones it
